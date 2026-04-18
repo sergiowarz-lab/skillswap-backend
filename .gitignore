@@ -1,0 +1,18 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+
+# Environment variables
+.env
+.env.*
+
+# Claude AI files
+CLAUDE.md
+cheat_sheet.md
+.claude/
+
+# OS files
+.DS_Store
+Thumbs.db
