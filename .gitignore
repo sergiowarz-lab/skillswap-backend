@@ -4,13 +4,10 @@ node_modules/
 # Build output
 dist/
 
-# Environment variables
-.env
-.env.*
-
 # Claude AI files
 CLAUDE.md
 cheat_sheet.md
+cheat_sheet_v2.md
 .claude/
 
 # OS files

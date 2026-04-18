@@ -1,8 +1,10 @@
 import { Repository } from "typeorm";
+import bcrypt from "bcryptjs";
 import type { User as UserDomain } from "../../domain/User";
 import { User as UserEntity } from "../entities/User";
 import type { UserPort } from "../../domain/UserPort";
 import { AppDataSource } from "../config/data-base";
+
 export class UserAdapter implements UserPort {
 
     private userRepository: Repository<UserEntity>
@@ -11,30 +13,31 @@ export class UserAdapter implements UserPort {
         this.userRepository = AppDataSource.getRepository(UserEntity);
     }
 
-    //Transforma la entidad de infraestructura(entidad User.ts) al modelo de dominio (interface User.ts)
     private toDomain(user: UserEntity): UserDomain {
         return {
             id: user.id_user,
             name: user.name_user,
             email: user.email_user,
             password: user.password_user,
-            status: user.status_user
+            status: user.status_user,
+            role: user.role_user as "admin" | "user",
         };
     }
 
-    //Transforma el modelo de dominio a la entidad de infraestructura
     private toEntity(user: Omit<UserDomain, "id">): UserEntity {
         const userEntity = new UserEntity();
         userEntity.name_user = user.name;
         userEntity.email_user = user.email;
         userEntity.password_user = user.password;
         userEntity.status_user = user.status;
+        userEntity.role_user = user.role ?? "user";
         return userEntity;
     }
 
     async createUser(user: Omit<UserDomain, "id">): Promise<number> {
         try {
-            const newUser = this.toEntity(user);
+            const hashed = await bcrypt.hash(user.password, 10);
+            const newUser = this.toEntity({ ...user, password: hashed });
             const savedUser = await this.userRepository.save(newUser);
             return savedUser.id_user;
         } catch (error) {
@@ -42,17 +45,18 @@ export class UserAdapter implements UserPort {
             throw new Error("Error al crear usuario");
         }
     }
+
     async updateUser(id: number, user: Partial<UserDomain>): Promise<boolean> {
         try {
             const existingUser = await this.userRepository.findOne({ where: { id_user: id } });
             if (!existingUser) return false;
 
-            // Actualizar solo los campos enviados
             Object.assign(existingUser, {
                 name_user: user.name ?? existingUser.name_user,
                 email_user: user.email ?? existingUser.email_user,
                 password_user: user.password ?? existingUser.password_user,
-                status_user: user.status ?? existingUser.status_user
+                status_user: user.status ?? existingUser.status_user,
+                role_user: user.role ?? existingUser.role_user,
             });
 
             await this.userRepository.save(existingUser);
@@ -67,10 +71,7 @@ export class UserAdapter implements UserPort {
         try {
             const existingUser = await this.userRepository.findOne({ where: { id_user: id } });
             if (!existingUser) return false;
-            // Actualizar solo el estatus a 0 baja
-            Object.assign(existingUser, {
-                status_user: 0
-            });
+            existingUser.status_user = 0;
             await this.userRepository.save(existingUser);
             return true;
         } catch (error) {
@@ -91,21 +92,13 @@ export class UserAdapter implements UserPort {
 
     async getUserByEmail(email: string): Promise<UserDomain | null> {
         const user = await this.userRepository.findOne({ where: { email_user: email } });
-        if (!user) return null;
-
-        return {
-            id: user.id_user,
-            name: user.name_user,
-            email: user.email_user,
-            password: user.password_user,
-            status: user.status_user,
-        };
+        return user ? this.toDomain(user) : null;
     }
 
     async getAllUsers(): Promise<UserDomain[]> {
         try {
             const users = await this.userRepository.find({ where: { status_user: 1 } });
-            return users.map(this.toDomain);
+            return users.map(u => this.toDomain(u));
         } catch (error) {
             console.error("Error obteniendo usuarios:", error);
             throw new Error("Error obteniendo lista de usuarios");

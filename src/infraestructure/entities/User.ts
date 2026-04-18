@@ -16,4 +16,7 @@ export class User {
 
     @Column({ type: "integer", default:1 })
     status_user!: number;
+
+    @Column({ type: "character varying", length: 10, default: "user" })
+    role_user!: string;
 }
